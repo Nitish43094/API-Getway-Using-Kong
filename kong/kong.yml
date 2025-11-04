@@ -1,0 +1,8 @@
+_format_version: "3.0"
+services:
+  - name: go-service
+    url: https://go-app:8080
+    routes:
+      - name: go-route
+        paths:
+          - /api

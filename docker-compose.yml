@@ -1,0 +1,80 @@
+
+services:
+  # PostgreSQL database for Kong
+  postgres:
+    image: postgres:13
+    container_name: kong-database
+    environment:
+      POSTGRES_USER: kong
+      POSTGRES_DB: kong
+      POSTGRES_PASSWORD: kong
+    volumes:
+      - ./pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "kong"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Run Kong migrations on PostgreSQL
+  kong-migrations:
+    image: kong:3.6
+    container_name: kong-migrations
+    depends_on:
+      - postgres
+    environment:
+      KONG_DATABASE: postgres
+      KONG_PG_HOST: postgres
+      KONG_PG_USER: kong
+      KONG_PG_PASSWORD: kong
+      KONG_PG_DATABASE: kong
+    command: ["kong", "migrations", "bootstrap"]
+
+  # Go API service
+  go-app:
+    build: ./app
+    container_name: go-app
+    ports:
+      - "8080:8080"
+
+  # Kong API Gateway
+  kong:
+    image: kong:3.6
+    container_name: kong-gateway
+    depends_on:
+      - postgres
+      - go-app
+    environment:
+      KONG_DATABASE: postgres
+      KONG_PG_HOST: postgres
+      KONG_PG_USER: kong
+      KONG_PG_PASSWORD: kong
+      KONG_PG_DATABASE: kong
+
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_ADMIN_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_ERROR_LOG: /dev/stderr
+      # Admin API and Manager UI
+      KONG_ADMIN_LISTEN: 0.0.0.0:8001
+      KONG_ADMIN_GUI_LISTEN: 0.0.0.0:8002
+      KONG_PROXY_LISTEN: 0.0.0.0:8000
+    ports:
+      - "8000:8000"   # Proxy (HTTP)
+      - "8443:8443"   # Proxy (HTTPS)
+      - "8001:8001"   # Admin API (HTTP)
+      - "8002:8002"   # Kong GUI API (HTTP)
+      - "8444:8444"   # Admin API (HTTPS)
+    volumes:
+      - ./kong/kong.yml:/kong.yml
+    healthcheck:
+      test: ["CMD", "kong", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+# Kong API GUI
+volumes:
+  pgdata:
